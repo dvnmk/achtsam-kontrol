@@ -6,7 +6,11 @@
 
 HijelHID_BLEKeyboard bleKeyboard("BMC Controller", "ACHTSAM", 100);
 
-uint8_t receiverMAC[] = { 0xE8, 0x3D, 0xC1, 0x94, 0x58, 0xAC};
+// Set true and rebuild for the original C3 + Teensy receiver.
+constexpr bool useLegacyReceiver = false;
+constexpr uint8_t legacyMAC[] = {0xE8, 0x3D, 0xC1, 0x94, 0x58, 0xAC};
+constexpr uint8_t atomMAC[] = {0xAC, 0xA7, 0x04, 0x00, 0x3E, 0xE0};
+constexpr auto receiverMAC = useLegacyReceiver ? legacyMAC : atomMAC;
 uint8_t brightnessLevels[5] = {0, 30, 100, 200, 255};
 uint8_t currentBrightnessIndex = 1;
 
@@ -124,11 +128,11 @@ void loop()
 	  if (c == 'c') {
 	    M5.Speaker.tone(1000, 30);
 	    if (recording) {
-	      sendChar('k');      // Teensy: STOP
+	      sendChar('k');      // MixPre: STOP
 	      tx = "c";
 	      rx = "STOP-STOP";
 	    } else {
-	      sendChar('l');      // Teensy: RECORD
+	      sendChar('l');      // MixPre: RECORD
 	      tx = "c";
 	      rx = "REC-REC";
 	      recordingStartedAt = millis();
