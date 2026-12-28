@@ -49,9 +49,48 @@ extern "C" void tud_hid_set_report_cb(uint8_t, uint8_t, hid_report_type_t,
 struct Command { uint32_t received; uint8_t key; };
 static QueueHandle_t commands;
 static std::atomic<bool> received{false};
+// Last completed USB transport shortcut, not recorder or camera feedback.
+static std::atomic<bool> recordTally{false};
+
+extern "C" void tud_hid_report_complete_cb(uint8_t instance, const uint8_t *report, uint16_t len) {
+  if (instance != 0 || len != sizeof(keys) || report[0] != KEYBOARD_MODIFIER_LEFTCTRL) return;
+  if (report[2] == HID_KEY_R) recordTally = true;
+  else if (report[2] == HID_KEY_S) recordTally = false;
+}
+
+constexpr int frontButton = 41;
+static bool stealth = false;
+
+// Return one reconnect request per hold. Short clicks toggle on release.
+static bool pollButton(uint32_t now) {
+  static bool raw, down, handled;
+  static uint32_t changed, pressed;
+  bool sample = digitalRead(frontButton) == LOW;
+  if (sample != raw) {
+    raw = sample;
+    changed = now;
+  }
+  if (now - changed < 25) return false;
+  if (raw != down) {
+    down = raw;
+    if (down) {
+      pressed = changed;
+      handled = false;
+    } else if (!handled) {
+      if (changed - pressed >= 3000) return true;
+      stealth = !stealth;
+    }
+  }
+  if (down && !handled && now - pressed >= 3000) {
+    handled = true;
+    return true;
+  }
+  return false;
+}
 
 static void statusLED(uint8_t r, uint8_t g, uint8_t b) {
   static uint32_t previous = 0xffffffff;
+  if (stealth) r = g = b = 0;
   uint32_t color = (r << 16) | (g << 8) | b;
   if (color == previous) return;
   rgbLedWrite(35, r, g, b);
@@ -71,6 +110,7 @@ static void receive(const esp_now_recv_info_t *info, const uint8_t *data, int le
 }
 
 void setup() {
+  pinMode(frontButton, INPUT_PULLUP);
   statusLED(20, 20, 20);
   USB.usbVersion(0x0110);
   USB.usbClass(0);
@@ -88,11 +128,12 @@ void setup() {
   }
 }
 
-// Retry only unconfigured links. Never interrupt a configured or suspended host.
-static bool retryUSB(uint32_t now) {
+// Only a manual request may interrupt an already configured link.
+static bool retryUSB(uint32_t now, bool force) {
   static uint32_t since = now;
   static bool detached = false;
   static unsigned attempts = 0;
+  if (force) attempts = 0;
   if (detached) {
     if (now - since >= 1500 && tud_connect()) {
       detached = false;
@@ -100,7 +141,10 @@ static bool retryUSB(uint32_t now) {
     }
     return true;
   }
-  if (tud_mounted()) {
+  if (force) {
+    detached = tud_disconnect();
+    since = now;
+  } else if (tud_mounted()) {
     since = now;
     attempts = 0;
   } else if (attempts < 3 && now - since >= 4000 && tud_disconnect()) {
@@ -126,16 +170,20 @@ void loop() {
     lastRx = now;
     flash = true;
   }
-  if (now - lastRx >= 150) flash = false;
-  bool detached = retryUSB(now);
+  if (now - lastRx >= 100) flash = false;
+  bool detached = retryUSB(now, pollButton(now));
   bool mounted = tud_mounted();
   bool suspended = tud_suspended();
   bool ready = !detached && mounted && !suspended && tud_hid_ready();
   if (detached) statusLED(18, 18, 0);
   else if (flash) statusLED(0, 0, 22);
-  else if (!mounted) statusLED(18, 0, 0);
+  else if (!mounted) {
+    if (now % 1000 < 500) statusLED(20, 7, 0);
+    else statusLED(0, 0, 0);
+  }
   else if (suspended) statusLED(0, 12, 12);
   else if (!ready) statusLED(20, 7, 0);
+  else if (recordTally.load()) statusLED(40, 0, 0);
   else statusLED(0, 10, 0);
   if (detached || !mounted || suspended) {
     if (phase != Sync) memset(keys, 0, sizeof(keys));

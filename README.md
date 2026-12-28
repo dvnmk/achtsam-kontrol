@@ -2,7 +2,11 @@
 
 Wireless controller for MixPre II
 
-> **MixPre II USB startup:** The receiver uses a [custom keyboard interface](#mixpre-ii-usb-keyboard-compatibility) and [automatic USB reconnection](#usb-startup-recovery). Wait for green before sending commands. A red → yellow → green sequence means the receiver recovered without a power cycle.
+*Weniger Hardware. Mehr Kontrolle. ACHTSAM KONTROL.*
+
+One Cardputer ADV, one ATOMS3 Lite and one USB cable. The receiver doubles as a tally light in your sound bag. No Teensy, inter-board wiring or soldering required.
+
+> **MixPre II USB startup:** The receiver uses a [custom keyboard interface](#mixpre-ii-usb-keyboard-compatibility) and [automatic USB reconnection](#usb-startup-recovery). Wait for green before sending commands. A blinking orange → yellow → green sequence means the receiver recovered without a power cycle.
 
 ## Features
 - Wireless control of MixPre II
@@ -22,7 +26,31 @@ Cardputer ADV → ESP-NOW (channel 6) → ATOMS3 Lite → USB-A on MixPre II
 
 1. Open `ATOMS3LITE_KONTROL/ATOMS3LITE_KONTROL.ino` in Arduino IDE. Use ESP32 core 3.3.12, M5AtomS3, USB-OTG (TinyUSB), CDC/MSC/DFU on boot disabled. Upload, then unplug and reconnect normally.
 2. Set `atomMAC` in `src/main.cpp` to the receiver's Wi-Fi station MAC. Leave `useLegacyReceiver` false. Build and upload the Cardputer with PlatformIO (`m5stack-stamps3`).
-3. With the recorder idle, press `v` on the Cardputer to test meter view. The receiver's front button no longer types `a`. Test transport controls on a scratch project before field use.
+3. With the recorder idle, press `v` on the Cardputer to test meter view. Test transport controls on a scratch project before field use.
+
+**ATOMS3 Lite front button** (standalone receiver only):
+
+| Action | Function |
+|---|---|
+| Single click | Toggle stealth mode. All RGB indicators stay dark until the next click or power cycle. |
+| Hold for 3 seconds | Force one USB disconnect and reconnect without rebooting the receiver or toggling stealth mode. |
+
+During reconnection, wait for the keyboard to become ready before sending commands. Click once to restore the indicators if stealth mode is on.
+
+### Recording tally and camera control
+
+Press `c` on the Cardputer to alternate between Record and Stop on the MixPre II. When paired with an iPhone, the Cardputer also sends a Bluetooth Volume Up keystroke on each press to toggle recording in Blackmagic Camera.
+
+| Cardputer key | MixPre II command | iPhone | ATOMS3 Lite tally after USB transfer |
+|---|---|---|---|
+| `c` (start) or `l` | Record (Ctrl+R) | Volume Up for `c` only | Steady red |
+| `c` (stop) or `k` | Stop (Ctrl+S) | Volume Up for `c` only | Dim green |
+
+The LED flashes blue for 100 ms on wireless reception. The tally changes only after the USB keyboard transfer completes. Stealth mode hides it without clearing it. A reboot resets it to green when USB is ready.
+
+This is a command indicator, **not confirmation that the MixPre or iPhone is recording**. The `l` and `k` keys do not update the Cardputer's `c` toggle. If you mix controls, miss a command or restart a device, check both devices before the next take.
+
+### Wireless command handling
 
 Commands older than 500 ms or received while the queue is full are dropped. The existing one-byte protocol is unencrypted and has no application-level acknowledgment. Set `senderMAC` in the receiver to filter by Cardputer station address; the default accepts any sender targeting this device. A MAC filter does not authenticate packets.
 
@@ -49,13 +77,13 @@ Several settings changed together. We know which combination worked, not which i
 
 ### USB startup recovery
 
-The 8-byte endpoint alone did not guarantee a connection. During a failure on the MixPre II, `tud_mounted()` stayed false (red) even though Cardputer commands arrived (blue flashes). The same receiver worked on macOS. This identifies an unconfigured USB connection, not the precise cause.
+The 8-byte endpoint alone did not guarantee a connection. During a failure on the MixPre II, `tud_mounted()` stayed false (red in the diagnostic sketch) even though Cardputer commands arrived (blue flashes). The same receiver worked on macOS. This identifies an unconfigured USB connection, not the precise cause.
 
 The [diagnostic firmware](ATOMS3LITE_DIAGNOSTIC/ATOMS3LITE_DIAGNOSTIC.ino) reached green consistently in repeated plug-in tests after adding software reconnect. Both the local button and wireless `a` then produced text. The full receiver also worked with this retry routine, including on battery power alone.
 
 - After 4 seconds without configuration, the receiver calls `tud_disconnect()`, waits 1.5 seconds, and calls `tud_connect()`. It retries up to three times. A configured connection resets the retry count.
-- White indicates startup, red means unconfigured, yellow means disconnected for retry, and green means HID ready. Cyan indicates suspend; orange means HID is not ready. A blue flash confirms wireless reception, not execution on the recorder.
-- Allow up to 25 seconds. If still red, check the data cable and recorder USB-A port. Commands sent during recovery are discarded, not replayed. Confirm the actual transport state on the recorder.
+- In the main receiver, white indicates startup, blinking orange means unconfigured, and yellow means disconnected for retry. Cyan indicates suspend; steady orange means HID is not ready. A blue flash confirms wireless reception, not execution on the recorder.
+- Allow up to 25 seconds. If still blinking orange, check the data cable and recorder USB-A port. Commands sent during recovery are discarded, not replayed. Confirm the actual transport state on the recorder.
 
 **How to reproduce the test:** Connect the ATOMS3 Lite directly to the MixPre II USB-A port with a data cable. Open an editable name field. With a test sketch, press the ATOMS3 Lite front button; with the standalone receiver, press `a` on the Cardputer instead. Check for `a`, then cancel without saving. Back on the home screen, press `v` on the Cardputer to test meter view. The receiver sends **F3**, not the letter `v`. The Cardputer's `VIEW` label alone does not confirm delivery.
 
