@@ -22,6 +22,8 @@ One Cardputer ADV, one ATOMS3 Lite and one USB cable. The receiver doubles as a 
 
 ### Standalone ATOMS3 Lite receiver
 
+![Standalone ATOMS3 Lite receiver](img/ATOMS3-standalone.png)
+
 Cardputer ADV → ESP-NOW (channel 6) → ATOMS3 Lite → USB-A on MixPre II
 
 1. Open `ATOMS3LITE_KONTROL/ATOMS3LITE_KONTROL.ino` in Arduino IDE. Use ESP32 core 3.3.12, M5AtomS3, USB-OTG (TinyUSB), CDC/MSC/DFU on boot disabled. Upload, then unplug and reconnect normally.
