@@ -22,7 +22,7 @@ One Cardputer ADV, one ATOMS3 Lite and one USB cable. The receiver doubles as a 
 
 ### Standalone ATOMS3 Lite receiver
 
-![Standalone ATOMS3 Lite receiver](img/ATOMS3-standalone.png)
+![Standalone ATOMS3 Lite receiver](ATOMS3-standalone2.png)
 
 Cardputer ADV → ESP-NOW (channel 6) → ATOMS3 Lite → USB-A on MixPre II
 
